@@ -1,0 +1,10 @@
+# Lab 6 plant, "settings" run: the SAME versions as the stock run; only configuration that turns on post-quantum key
+# exchange where the product already supports it. Nothing exists to set for OPC UA (no post-quantum security policy
+# is published), IEC 104 or IEC 61850 MMS (their TLS library, Mbed TLS, has no ML-KEM).
+services:
+  historian:     # PostgreSQL 18 (under TimescaleDB) ships ssl_groups = 'X25519:prime256v1'; add the hybrid group first
+    command: [ "-c", "ssl_groups=X25519MLKEM768:X25519:prime256v1" ]
+  wg-plant:      # WireGuard has no post-quantum key exchange; its option is a pre-shared key (see setup.sh)
+    environment: { WG_PSK: "1" }
+  wg-engineer:
+    environment: { WG_PSK: "1" }

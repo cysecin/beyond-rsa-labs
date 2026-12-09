@@ -1,0 +1,150 @@
+# Lab 6, hospital path: a small hospital built from open-source software and two free Microsoft products, one Docker
+# network per segment (clinic, applications, data, devices, WAN). Stock run = this file: TLS turned on wherever the
+# product offers it, default cryptographic settings. The settings and upgrades runs add an override file (see run.sh).
+# Host names: <service>.<segment>.hospital.test, so each connection crosses the segment it belongs to.
+name: hospital
+x-certs: &certs ./certs:/certs:ro
+networks:
+  clinic:  { driver_opts: { com.docker.network.bridge.name: hpclin }, ipam: { config: [ { subnet: 172.29.11.0/24 } ] } }
+  apps:    { driver_opts: { com.docker.network.bridge.name: hpapps }, ipam: { config: [ { subnet: 172.29.12.0/24 } ] } }
+  data:    { driver_opts: { com.docker.network.bridge.name: hpdata }, ipam: { config: [ { subnet: 172.29.13.0/24 } ] } }
+  devices: { driver_opts: { com.docker.network.bridge.name: hpdev },  ipam: { config: [ { subnet: 172.29.14.0/24 } ] } }
+  wan:     { driver_opts: { com.docker.network.bridge.name: hpwan },  ipam: { config: [ { subnet: 172.29.15.0/24 } ] } }
+services:
+  # ---------- clinic ----------
+  clinician:      # the clinician's browser (Playwright Chromium)
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    container_name: hp-clinician
+    command: [ "sleep", "infinity" ]
+    working_dir: /apps/clinician
+    volumes: [ "./apps:/apps:ro" ]
+    networks: [ clinic ]
+  # ---------- applications ----------
+  portal:         # clinician portal (Node 24): OpenID Connect sign-in, then FHIR and DICOMweb calls (apps/portal)
+    image: node:24-slim
+    container_name: hp-portal
+    command: [ "node", "/apps/portal/server.js" ]
+    environment: { NODE_EXTRA_CA_CERTS: /certs/ca.crt }
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks:
+      clinic: { aliases: [ portal.clinic.hospital.test ] }
+      apps: { aliases: [ portal.apps.hospital.test ] }
+  keycloak:       # sign-in (OpenID Connect); browser-facing name on the clinic network, back channel on apps
+    image: keycloak/keycloak:latest
+    container_name: hp-keycloak
+    command: [ "start-dev", "--import-realm", "--https-certificate-file=/certs/hospital-chain.crt",
+               "--https-certificate-key-file=/certs/hospital.key", "--hostname=https://keycloak.clinic.hospital.test:8443",
+               "--hostname-backchannel-dynamic=true", "--http-enabled=false" ]
+    volumes: [ *certs, "./conf/keycloak:/opt/keycloak/data/import:ro" ]
+    networks:
+      clinic: { aliases: [ keycloak.clinic.hospital.test ] }
+      apps: { aliases: [ keycloak.apps.hospital.test ] }
+  hapi:           # records server: HAPI FHIR JPA server (Java) on PostgreSQL; partners reach it across the WAN
+    image: hapiproject/hapi:latest
+    container_name: hp-hapi
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://hapi-db.data.hospital.test:5432/hapi?sslmode=verify-full&sslrootcert=/certs/ca.crt"
+      SPRING_DATASOURCE_USERNAME: hapi
+      SPRING_DATASOURCE_PASSWORD: lab6-hapi-db-pass
+      SPRING_DATASOURCE_DRIVERCLASSNAME: org.postgresql.Driver
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
+      SERVER_PORT: "8443"
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_CERTIFICATE: file:/certs/hospital-chain.crt
+      SERVER_SSL_CERTIFICATE_PRIVATE_KEY: file:/certs/hospital-pk8.key
+    volumes: [ *certs ]
+    depends_on: [ hapi-db ]
+    networks:
+      apps: { aliases: [ hapi.apps.hospital.test ] }
+      data: {}
+      wan: { aliases: [ hapi.wan.hospital.test ] }
+  fhir:           # lab results server: Microsoft FHIR Server (.NET, open source) on SQL Server
+    image: mcr.microsoft.com/healthcareapis/r4-fhir-server:latest
+    container_name: hp-fhir
+    environment:
+      FhirServer__Security__Enabled: "false"
+      FhirServer__Security__Authorization__Enabled: "false"
+      FhirServer__Security__Authentication__Authority: https://keycloak.apps.hospital.test:8443/realms/hospital
+      FhirServer__Security__Authentication__Audience: fhir
+      DataStore: SqlServer
+      SqlServer__ConnectionString: "Server=tcp:sql.data.hospital.test,1433;Initial Catalog=FHIR;Persist Security Info=False;User ID=sa;Password=Lab6-hospital-sa-Pass1;MultipleActiveResultSets=False;Connection Timeout=30;Encrypt=True;TrustServerCertificate=True"
+      SqlServer__AllowDatabaseCreation: "true"
+      SqlServer__Initialize: "true"
+      SqlServer__SchemaOptions__AutomaticUpdatesEnabled: "true"
+      ASPNETCORE_URLS: https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /certs/hospital-chain.crt
+      ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /certs/hospital-pk8.key
+    volumes: [ *certs ]
+    depends_on: [ sql ]
+    networks:
+      apps: { aliases: [ fhir.apps.hospital.test ] }
+      data: {}
+  pacs:           # image archive: Orthanc with DICOM TLS (4242), HTTPS web and DICOMweb (8042); forwards to telerad
+    image: orthancteam/orthanc:latest
+    container_name: hp-pacs
+    environment: { DICOM_WEB_PLUGIN_ENABLED: "true" }
+    volumes: [ *certs, "./conf/orthanc/pacs:/etc/orthanc:ro", "./conf/orthanc/forward.lua:/etc/orthanc-lua/forward.lua:ro" ]
+    networks:
+      clinic: { aliases: [ pacs.clinic.hospital.test ] }
+      apps: { aliases: [ pacs.apps.hospital.test ] }
+      devices: { aliases: [ pacs.devices.hospital.test ] }
+      wan: {}
+  mirth:          # integration engine: Mirth Connect 4.5.2 (the last open-source release), channel in conf/mirth
+    image: nextgenhealthcare/connect:4.5.2
+    container_name: hp-mirth
+    environment:  # trust the test CA for the HTTP sender (test-only store password)
+      VMOPTIONS: "-Djavax.net.ssl.trustStore=/certs/trust.p12,-Djavax.net.ssl.trustStorePassword=lab6-trust,-Djavax.net.ssl.trustStoreType=PKCS12"
+    volumes: [ *certs, "./conf/mirth:/conf-mirth:ro" ]
+    networks:
+      apps: { aliases: [ mirth.apps.hospital.test ] }
+      devices: { aliases: [ mirth.devices.hospital.test ] }
+  # ---------- data ----------
+  hapi-db:        # PostgreSQL 18 for HAPI, TLS on; streams to the disaster-recovery site across the WAN
+    image: postgres:18
+    container_name: hp-hapi-db
+    entrypoint: [ "/conf/primary.sh" ]
+    environment: { POSTGRES_PASSWORD: lab6-hosp-pg-admin }
+    volumes: [ *certs, "./conf/db:/conf:ro", "./conf/db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro",
+               "./conf/db/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro" ]
+    networks:
+      data: { aliases: [ hapi-db.data.hospital.test ] }
+      wan: { aliases: [ hapi-db.wan.hospital.test ] }
+  sql:            # SQL Server 2025 (Developer edition) for the Microsoft FHIR server, encryption forced on
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    container_name: hp-sql
+    environment: { ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: Lab6-hospital-sa-Pass1, MSSQL_PID: Developer }
+    volumes: [ *certs, "./conf/mssql/mssql.conf:/var/opt/mssql/mssql.conf:ro" ]
+    networks:
+      data: { aliases: [ sql.data.hospital.test ] }
+  # ---------- devices ----------
+  modality:       # CT scanner: DICOM C-STORE over DICOM TLS to the PACS (pynetdicom)
+    image: lab6/hospital-py:1
+    container_name: hp-modality
+    command: [ "sleep", "infinity" ]
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks: [ devices ]
+  analyzer:       # lab analyzer: HL7 v2 results over MLLP to Mirth
+    image: lab6/hospital-py:1
+    container_name: hp-analyzer
+    command: [ "sleep", "infinity" ]
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks: [ devices ]
+  # ---------- WAN: partners and the disaster-recovery site ----------
+  telerad:        # teleradiology reader: Orthanc (Debian build) receiving the forwarded images over DICOM TLS
+    image: jodogne/orthanc:latest
+    container_name: hp-telerad
+    volumes: [ *certs, "./conf/orthanc/telerad:/etc/orthanc:ro" ]
+    networks:
+      wan: { aliases: [ telerad.wan.hospital.test ] }
+  dr-db:          # disaster-recovery copy of the records database: pg_basebackup, then streaming standby, over TLS
+    image: postgres:18
+    container_name: hp-dr-db
+    entrypoint: [ "/conf/replica.sh" ]
+    volumes: [ *certs, "./conf/db:/conf:ro", "./conf/db/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro" ]
+    networks: [ wan ]
+  partner:        # health information exchange pulling the patient's record (FHIR over HTTPS)
+    image: lab6/hospital-py:1
+    container_name: hp-partner
+    command: [ "sleep", "infinity" ]
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks: [ wan ]

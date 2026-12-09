@@ -1,0 +1,2 @@
+# Block list: block the ClientHello that names the known-bad site.
+block ssl (msg:"Lab7 block list: blocked.lab.test"; flow:to_server,established; ssl_state:client_hello; content:"blocked.lab.test", nocase; sid:2001; rev:1;)

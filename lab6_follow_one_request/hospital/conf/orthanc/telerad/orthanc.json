@@ -1,0 +1,17 @@
+{
+  "Name": "Teleradiology reader (Lab 6 hospital)",
+  "StorageDirectory": "/var/lib/orthanc/db",
+  "IndexDirectory": "/var/lib/orthanc/db",
+  "Plugins": [],
+  "DicomAet": "TELERAD",
+  "DicomPort": 4242,
+  "DicomCheckCalledAet": false,
+  "DicomAlwaysAllowStore": true,
+  "DicomTlsEnabled": true,
+  "DicomTlsCertificate": "/certs/hospital.crt",
+  "DicomTlsPrivateKey": "/certs/hospital.key",
+  "DicomTlsTrustedCertificates": "/certs/ca.crt",
+  "DicomTlsRemoteCertificateRequired": false,
+  "HttpPort": 8042,
+  "RemoteAccessAllowed": false
+}

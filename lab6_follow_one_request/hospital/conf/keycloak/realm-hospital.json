@@ -1,0 +1,29 @@
+{
+  "realm": "hospital",
+  "enabled": true,
+  "sslRequired": "external",
+  "clients": [
+    {
+      "clientId": "portal",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "lab6-portal-client-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["https://portal.clinic.hospital.test:8443/callback"],
+      "webOrigins": ["https://portal.clinic.hospital.test:8443"]
+    }
+  ],
+  "users": [
+    {
+      "username": "dr.lee",
+      "enabled": true,
+      "email": "dr.lee@hospital.test",
+      "emailVerified": true,
+      "firstName": "Lee",
+      "lastName": "Clinician",
+      "credentials": [{ "type": "password", "value": "Lab6-clinician-pass", "temporary": false }]
+    }
+  ]
+}

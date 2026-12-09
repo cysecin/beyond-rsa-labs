@@ -1,0 +1,2 @@
+# Block list written on raw TCP (the older style, by port).
+block tcp any any -> any 443 (msg:"Lab7 block list (raw): blocked.lab.test"; flow:to_server,established; content:"|16 03|", depth 2; content:"blocked.lab.test", nocase; sid:2012; rev:1;)

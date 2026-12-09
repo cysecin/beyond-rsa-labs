@@ -1,0 +1,16 @@
+# Lab 13, run C: leave istiod (sidecars and gateways) as shipped, and set COMPLIANCE_POLICY=pqc on ztunnel only.
+# (IPv6 off only because this lab's kernel has no IPv6; it does not touch TLS.)
+apiVersion: install.istio.io/v1alpha1
+kind: IstioOperator
+spec:
+  profile: ambient
+  hub: docker.io/istio
+  tag: 1.32.1
+  values:
+    cni:
+      ambient:
+        ipv6: false
+    ztunnel:
+      env:
+        IPV6_ENABLED: "false"
+        COMPLIANCE_POLICY: "pqc"

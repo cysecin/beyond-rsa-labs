@@ -1,0 +1,8 @@
+# Lab 10 "new tools" image: Ubuntu 26.10 with its own sq, sqv, rpm 6.1, age 1.3.1, gpg 2.4.9, Mbed TLS 3.6.7,
+# plus what is needed to build GnuPG 2.5 from source.
+FROM mirror.gcr.io/library/ubuntu:26.10
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    sq sqv rpm age gnupg gpg-agent libmbedtls-dev build-essential autoconf automake gettext autopoint texinfo \
+    libgcrypt20-dev libgpg-error-dev libassuan-dev libksba-dev libnpth0-dev zlib1g-dev libbz2-dev libsqlite3-dev \
+    libreadline-dev pkg-config python3 time openssl ca-certificates curl bzip2 xz-utils file git \
+ && rm -rf /var/lib/apt/lists/*

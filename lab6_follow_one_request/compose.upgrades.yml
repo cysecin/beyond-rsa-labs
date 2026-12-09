@@ -1,0 +1,32 @@
+# Lab 6 "upgrades" run: everything the settings run changed, plus the newest release of the same product wherever
+# one exists (no product is swapped for another). Added on top of compose.yml by run.sh upgrades.
+services:
+  # ---- the settings run's changes, repeated here so this run is settings + upgrades ----
+  postgres:
+    command: [ "-c", "ssl_groups=X25519MLKEM768:X25519:prime256v1" ]
+  postfix:
+    environment:
+      POSTFIX_tls_eecdh_auto_curves: "X25519MLKEM768 X25519 X448 prime256v1 secp384r1 secp521r1"
+  wg-hq:
+    environment: { WG_PSK: "1" }
+  wg-laptop:
+    environment: { WG_PSK: "1" }
+  # ---- upgrades ----
+  payments-envoy:  # Envoy 1.36.13 -> 1.37.11
+    image: envoyproxy/envoy:v1.37-latest
+    volumes: [ "./conf/envoy/payments-pq.yaml:/etc/envoy/sidecar.yaml:ro" ]
+  accounts-envoy:
+    image: envoyproxy/envoy:v1.37-latest
+    volumes: [ "./conf/envoy/accounts-pq.yaml:/etc/envoy/sidecar.yaml:ro" ]
+  keycloak:        # Keycloak 26.4.7 on Java 21 -> Keycloak 26.8.2 (newest; its image still ships Java 21) on Java 25.0.5
+    image: lab6/keycloak-jdk25
+  kafka:           # Kafka 4.1.0 on Java 21 -> Kafka 4.3.1 (newest; its image still ships Java 21) on Java 25.0.5
+    image: lab6/kafka-jdk25
+  valkey:          # Valkey 8.1.12 -> 9.2.1
+    image: valkey/valkey:9
+  reporting:       # .NET 10 on Ubuntu 24.04 (OpenSSL 3.0.13) -> .NET 10 on Ubuntu 26.04
+    image: mcr.microsoft.com/dotnet/runtime:10.0-resolute
+  partner-api:     # the partner's curl 8.5.0 on OpenSSL 3.0.13 (Ubuntu 24.04) -> curl 8.23.0 on OpenSSL 3.5.9
+    image: curlimages/curl:latest
+    entrypoint: [ "sleep", "infinity" ]
+    command: []

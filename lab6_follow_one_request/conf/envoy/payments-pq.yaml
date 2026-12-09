@@ -1,0 +1,38 @@
+# Lab 6 sidecar for "payments" (Envoy): TLS in on 8443, plain HTTP to the app on loopback (same network namespace).
+static_resources:
+  listeners:
+  - name: inbound
+    address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+    filter_chains:
+    - transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+          common_tls_context:
+            tls_certificates:
+            - certificate_chain: { filename: /certs/lab-chain.crt }
+              private_key: { filename: /certs/lab.key }
+            tls_params:
+              ecdh_curves: [ X25519MLKEM768, X25519, P-256 ]
+      filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: inbound
+          route_config:
+            virtual_hosts:
+            - name: app
+              domains: ["*"]
+              routes: [ { match: { prefix: "/" }, route: { cluster: app } } ]
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router }
+  clusters:
+  - name: app
+    type: STATIC
+    connect_timeout: 2s
+    load_assignment:
+      cluster_name: app
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8080 } } }

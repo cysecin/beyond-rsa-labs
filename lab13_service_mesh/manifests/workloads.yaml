@@ -1,0 +1,81 @@
+# Lab 13 workloads: the same server (NGINX 1.29, plain HTTP) and client (curl) in two namespaces.
+# "sc" uses Istio sidecars; "amb" uses Istio ambient mode (ztunnel). The mesh adds mutual TLS between them.
+apiVersion: v1
+kind: Namespace
+metadata: {name: sc, labels: {istio-injection: enabled}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: amb, labels: {istio.io/dataplane-mode: ambient}}
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: {name: default, namespace: sc}
+spec: {mtls: {mode: STRICT}}
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: {name: default, namespace: amb}
+spec: {mtls: {mode: STRICT}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: server, namespace: sc}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: server}}
+  template:
+    metadata: {labels: {app: server}}
+    spec:
+      containers:
+      - {name: nginx, image: docker.io/library/nginx:1.29, imagePullPolicy: IfNotPresent, ports: [{containerPort: 80}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: server, namespace: sc}
+spec:
+  selector: {app: server}
+  ports: [{name: http, port: 80, targetPort: 80}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: client, namespace: sc}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: client}}
+  template:
+    metadata: {labels: {app: client}}
+    spec:
+      containers:
+      - {name: curl, image: docker.io/curlimages/curl:latest, imagePullPolicy: IfNotPresent, command: ["sleep", "infinity"]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: server, namespace: amb}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: server}}
+  template:
+    metadata: {labels: {app: server}}
+    spec:
+      containers:
+      - {name: nginx, image: docker.io/library/nginx:1.29, imagePullPolicy: IfNotPresent, ports: [{containerPort: 80}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: server, namespace: amb}
+spec:
+  selector: {app: server}
+  ports: [{name: http, port: 80, targetPort: 80}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: client, namespace: amb}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: client}}
+  template:
+    metadata: {labels: {app: client}}
+    spec:
+      containers:
+      - {name: curl, image: docker.io/curlimages/curl:latest, imagePullPolicy: IfNotPresent, command: ["sleep", "infinity"]}

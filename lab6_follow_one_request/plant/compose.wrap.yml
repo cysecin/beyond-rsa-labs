@@ -1,0 +1,47 @@
+# Lab 6 plant, "wrap it" run: the settings run, plus a post-quantum TLS tunnel between the control room and the field
+# sites, as the OT guidance recommends (hybrid post-quantum at the gateways). The field devices leave the WAN and speak
+# their protocols plain inside their own segment; the SCADA master talks to the control-room gateway.
+services:
+  historian:
+    command: [ "-c", "ssl_groups=X25519MLKEM768:X25519:prime256v1" ]
+  wg-plant:
+    environment: { WG_PSK: "1" }
+  wg-engineer:
+    environment: { WG_PSK: "1" }
+  plc:
+    environment: { MODBUS: plain, OPCUA: "1" }
+    networks: !override { field: { aliases: [ plc.field.plant.test ] } }
+  plc-legacy:
+    networks: !override { field: { aliases: [ plc-legacy.field.plant.test ] } }
+  rtu:
+    environment: { IEC104: plain }
+    networks: !override { field: { aliases: [ rtu.field.plant.test ] } }
+  relay:
+    environment: { MMS: plain }
+    networks: !override { field: { aliases: [ relay.field.plant.test ] } }
+  scada:
+    environment:
+      MODBUS_TARGET: "cc-gw.control.plant.test:502"
+      MODBUS: plain
+      MODBUS_LEGACY_TARGET: "cc-gw.control.plant.test:503"
+      IEC104_TARGET: "cc-gw.control.plant.test:2404"
+      IEC104: plain
+      MMS_TARGET: "cc-gw.control.plant.test:102"
+      MMS: plain
+      OPCUA_URL: "opc.tcp://cc-gw.control.plant.test:4840/plant/"
+  cc-gw:          # control-room end of the tunnel (HAProxy 3.2, OpenSSL 3.5.9)
+    image: haproxy:3.2
+    container_name: ot-cc-gw
+    depends_on: [ site-gw ]
+    volumes: [ "./certs:/certs:ro", "./conf/haproxy/cc-gw.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" ]
+    networks:
+      control: { aliases: [ cc-gw.control.plant.test ] }
+      wan: { aliases: [ cc-gw.wan.plant.test ] }
+  site-gw:        # field-site end of the tunnel
+    image: haproxy:3.2
+    container_name: ot-site-gw
+    depends_on: [ plc, plc-legacy, rtu, relay ]
+    volumes: [ "./certs:/certs:ro", "./conf/haproxy/site-gw.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" ]
+    networks:
+      field: { aliases: [ site-gw.field.plant.test ] }
+      wan: { aliases: [ site-gw.wan.plant.test ] }

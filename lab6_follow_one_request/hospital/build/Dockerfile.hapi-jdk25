@@ -1,0 +1,8 @@
+# Lab 6 hospital, upgrades run: the same HAPI FHIR server (the application from the official image, unchanged) on
+# JDK 25, whose TLS offers X25519MLKEM768 by default. The official image ships JDK 21, which has no hybrid group.
+FROM hapiproject/hapi:latest AS hapi
+FROM eclipse-temurin:25-jre
+COPY --from=hapi /app /app
+WORKDIR /app
+USER 65532:65532
+ENTRYPOINT ["java", "--class-path", "/app/main.war", "-Dloader.path=main.war!/WEB-INF/classes/,main.war!/WEB-INF/,/app/extra-classes", "org.springframework.boot.loader.launch.PropertiesLauncher"]

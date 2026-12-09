@@ -1,0 +1,16 @@
+# Lab 6 "settings" run: the SAME versions as the stock run; only configuration that turns on post-quantum key
+# exchange where the product already supports it. Added on top of compose.yml by run.sh settings.
+services:
+  postgres:      # PostgreSQL 18 ships ssl_groups = 'X25519:prime256v1'; add the hybrid group first
+    command: [ "-c", "ssl_groups=X25519MLKEM768:X25519:prime256v1" ]
+  postfix:       # Postfix 3.10 default tls_eecdh_auto_curves leaves ML-KEM out; same list with the hybrid first
+    environment:
+      POSTFIX_tls_eecdh_auto_curves: "X25519MLKEM768 X25519 X448 prime256v1 secp384r1 secp521r1"
+  payments-envoy:  # Envoy's default curves are X25519 and P-256; add the hybrid first
+    volumes: [ "./conf/envoy/payments-pq.yaml:/etc/envoy/sidecar.yaml:ro" ]
+  accounts-envoy:
+    volumes: [ "./conf/envoy/accounts-pq.yaml:/etc/envoy/sidecar.yaml:ro" ]
+  wg-hq:         # WireGuard has no post-quantum key exchange; its option is a pre-shared key (see setup.sh)
+    environment: { WG_PSK: "1" }
+  wg-laptop:
+    environment: { WG_PSK: "1" }

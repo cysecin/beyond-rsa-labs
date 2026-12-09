@@ -1,0 +1,52 @@
+# Lab 7: Envoy routing by site name with the tls_inspector listener filter and filter_chain_match server_names, as
+# documented. Port 8441: allow list (no matching chain = connection closed). Port 8442: block list.
+static_resources:
+  listeners:
+  - name: allow
+    address: {socket_address: {address: 0.0.0.0, port_value: 8441}}
+    listener_filters:
+    - name: envoy.filters.listener.tls_inspector
+      typed_config: {"@type": type.googleapis.com/envoy.extensions.filters.listener.tls_inspector.v3.TlsInspector}
+    filter_chains:
+    - filter_chain_match: {server_names: ["allowed.lab.test"]}
+      filters:
+      - name: envoy.filters.network.tcp_proxy
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+          stat_prefix: allow
+          cluster: up
+          access_log: &log
+          - name: envoy.access_loggers.stdout
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+              log_format: {text_format_source: {inline_string: "lab7 client=%DOWNSTREAM_REMOTE_ADDRESS% port=%DOWNSTREAM_LOCAL_PORT% sni=\"%REQUESTED_SERVER_NAME%\" up=%UPSTREAM_HOST% flags=%RESPONSE_FLAGS% in=%BYTES_RECEIVED% out=%BYTES_SENT% t=%DURATION%\n"}}
+  - name: block
+    address: {socket_address: {address: 0.0.0.0, port_value: 8442}}
+    listener_filters:
+    - name: envoy.filters.listener.tls_inspector
+      typed_config: {"@type": type.googleapis.com/envoy.extensions.filters.listener.tls_inspector.v3.TlsInspector}
+    filter_chains:
+    - filter_chain_match: {server_names: ["blocked.lab.test"]}
+      filters:
+      - name: envoy.filters.network.tcp_proxy
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+          stat_prefix: block_bad
+          cluster: deny
+          access_log: *log
+    - filters:
+      - name: envoy.filters.network.tcp_proxy
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+          stat_prefix: block_rest
+          cluster: up
+          access_log: *log
+  clusters:
+  - name: up
+    type: STATIC
+    connect_timeout: 5s
+    load_assignment: {cluster_name: up, endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: 172.29.27.10, port_value: 443}}}}]}]}
+  - name: deny
+    type: STATIC
+    connect_timeout: 1s
+    load_assignment: {cluster_name: deny, endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: 127.0.0.1, port_value: 9}}}}]}]}

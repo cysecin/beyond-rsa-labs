@@ -1,0 +1,305 @@
+# Lab 6, "Follow one request": a reference bank built from open-source products, one Docker network per segment.
+# Stock run = this file as is. The settings and upgrades runs add an override file (see run.sh).
+name: lab6
+x-certs: &certs ./certs:/certs:ro
+networks:
+  internet: { driver_opts: { com.docker.network.bridge.name: l6inet },   ipam: { config: [ { subnet: 172.31.1.0/24 } ] } }
+  edge:     { driver_opts: { com.docker.network.bridge.name: l6edge },   ipam: { config: [ { subnet: 172.31.2.0/24 } ] } }
+  inside:   { driver_opts: { com.docker.network.bridge.name: l6inside }, ipam: { config: [ { subnet: 172.31.3.0/24 } ] } }
+  data:     { driver_opts: { com.docker.network.bridge.name: l6data },   ipam: { config: [ { subnet: 172.31.4.0/24 } ] } }
+  wan:      { driver_opts: { com.docker.network.bridge.name: l6wan },    ipam: { config: [ { subnet: 172.31.5.0/24 } ] } }
+volumes:
+  wgshared: {}
+services:
+  # ---------- internet ----------
+  visitor-chromium:
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    container_name: l6-visitor-chromium
+    command: sleep infinity
+    working_dir: /app
+    environment: { ALICE_PASS: Lab6-alice-pass, BROWSERS: chromium }
+    volumes: [ "./apps/visitors:/app:ro", "./out/current:/out", *certs ]
+    networks: [ internet ]
+  visitor-firefox:
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    container_name: l6-visitor-firefox
+    command: sleep infinity
+    working_dir: /app
+    environment: { ALICE_PASS: Lab6-alice-pass, BROWSERS: firefox }
+    volumes: [ "./apps/visitors:/app:ro", "./out/current:/out", *certs ]
+    networks: [ internet ]
+  visitor-webkit:
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    container_name: l6-visitor-webkit
+    command: sleep infinity
+    working_dir: /app
+    environment: { ALICE_PASS: Lab6-alice-pass, BROWSERS: webkit }
+    volumes: [ "./apps/visitors:/app:ro", "./out/current:/out", *certs ]
+    networks: [ internet ]
+  partner-api:
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    container_name: l6-partner-api
+    command: sleep infinity
+    volumes: [ *certs ]
+    networks: [ internet ]
+  cdn:
+    image: trafficserver/trafficserver:latest
+    container_name: l6-cdn
+    volumes:
+      - *certs
+      - ./conf/ats/records.yaml:/opt/etc/trafficserver/records.yaml:ro
+      - ./conf/ats/ssl_multicert.config:/opt/etc/trafficserver/ssl_multicert.config:ro
+      - ./conf/ats/remap.config:/opt/etc/trafficserver/remap.config:ro
+    networks:
+      internet: { aliases: [ www.bank.test, login.bank.test, auth.bank.test, admin.bank.test, api.bank.test ] }
+      edge: { aliases: [ cdn.edge.bank.test ] }
+  # ---------- edge ----------
+  waf:
+    image: caddy:2
+    container_name: l6-waf
+    volumes: [ *certs, "./build/caddy-coraza:/usr/bin/caddy:ro", "./conf/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" ]
+    networks: { edge: { aliases: [ waf.edge.bank.test ] } }
+  authelia:
+    image: authelia/authelia:4.39
+    container_name: l6-authelia
+    volumes: [ *certs, "./certs/ca.crt:/cacerts/ca.crt:ro", "./conf/authelia/configuration.yml:/config/configuration.yml:ro", "./conf/authelia/users.yml:/config/users.yml:ro" ]
+    networks:
+      edge: { aliases: [ authelia.edge.bank.test ] }
+      data: {}
+    depends_on: [ valkey ]
+  lb:
+    image: haproxy:3.2
+    container_name: l6-lb
+    volumes: [ *certs, "./conf/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" ]
+    networks:
+      edge: { aliases: [ lb.edge.bank.test ] }
+      inside: {}
+  # ---------- inside ----------
+  kong:
+    image: kong:3.9
+    container_name: l6-kong
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_LISTEN: "0.0.0.0:8443 ssl"
+      KONG_ADMIN_LISTEN: "off"
+      KONG_SSL_CERT: /certs/lab-chain.crt
+      KONG_SSL_CERT_KEY: /certs/lab.key
+      KONG_LUA_SSL_TRUSTED_CERTIFICATE: /certs/ca.crt
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    volumes: [ *certs, "./conf/kong/kong.yml:/kong/kong.yml:ro" ]
+    networks: { inside: { aliases: [ kong.inside.bank.test ] } }
+  payments:
+    image: mcr.microsoft.com/openjdk/jdk:25-ubuntu
+    container_name: l6-payments
+    command: [ "java", "-cp", "/app:/deps/*", "Payments" ]
+    environment:
+      PG_URL: "jdbc:postgresql://db.data.bank.test:5432/bank?ssl=true&sslmode=verify-full&sslrootcert=/certs/ca.crt"
+      PG_USER: bank
+      PG_PASS: lab6-bank-db-pass
+      KAFKA: kafka.data.bank.test:9093
+      RABBIT_HOST: rabbit.data.bank.test
+      RABBIT_USER: bank
+      RABBIT_PASS: lab6-rabbit-pass
+    volumes: [ *certs, "./build/payments:/app:ro", "./build/payments-lib:/deps:ro" ]
+    networks:
+      inside: { aliases: [ payments.inside.bank.test ] }
+      data: {}
+    depends_on: [ postgres, kafka, rabbitmq ]
+  payments-envoy:
+    image: envoyproxy/envoy:v1.36-latest
+    container_name: l6-payments-envoy
+    command: [ "-c", "/etc/envoy/sidecar.yaml", "--log-level", "warn" ]
+    volumes: [ *certs, "./conf/envoy/payments.yaml:/etc/envoy/sidecar.yaml:ro" ]
+    network_mode: "service:payments"
+    depends_on: [ payments ]
+  accounts:
+    image: node:24-slim
+    container_name: l6-accounts
+    command: [ "node", "/app/server.js" ]
+    environment:
+      KC_PUBLIC: https://login.bank.test/realms/bank
+      KC_BACK: https://login.inside.bank.test:8443/realms/bank
+      KC_SECRET: lab6-web-client-secret
+      SITE: https://www.bank.test
+      VALKEY_URL: rediss://valkey.data.bank.test:6380
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+    volumes: [ *certs, "./apps/accounts:/app:ro" ]
+    networks:
+      inside: { aliases: [ accounts.inside.bank.test ] }
+      data: {}
+    depends_on: [ valkey ]
+  accounts-envoy:
+    image: envoyproxy/envoy:v1.36-latest
+    container_name: l6-accounts-envoy
+    command: [ "-c", "/etc/envoy/sidecar.yaml", "--log-level", "warn" ]
+    volumes: [ *certs, "./conf/envoy/accounts.yaml:/etc/envoy/sidecar.yaml:ro" ]
+    network_mode: "service:accounts"
+    depends_on: [ accounts ]
+  keycloak:
+    image: keycloak/keycloak:26.4
+    container_name: l6-keycloak
+    command:
+      - start
+      - --import-realm
+      - --https-certificate-file=/certs/lab-chain.crt
+      - --https-certificate-key-file=/certs/lab.key
+      - --hostname=https://login.bank.test
+      - --hostname-backchannel-dynamic=true
+      - --http-enabled=false
+      - --db=postgres
+      - --db-url=jdbc:postgresql://db.data.bank.test:5432/keycloak?ssl=true&sslmode=verify-full&sslrootcert=/certs/ca.crt
+      - --db-username=keycloak
+      - --db-password=lab6-kc-db-pass
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: lab6-kc-admin-pass
+    volumes: [ *certs, "./conf/keycloak/realm-bank.json:/opt/keycloak/data/import/realm-bank.json:ro" ]
+    networks:
+      inside: { aliases: [ login.inside.bank.test ] }
+      data: {}
+    depends_on: [ postgres ]
+  notifications:
+    image: alpine:3.22
+    container_name: l6-notifications
+    command: [ "/app/notifications" ]
+    environment:
+      AMQP_URL: amqps://bank:lab6-rabbit-pass@rabbit.data.bank.test:5671/
+      RABBIT_HOST: rabbit.data.bank.test
+      SMTP_HOST: mail.inside.bank.test
+    volumes: [ *certs, "./build/notifications:/app/notifications:ro" ]
+    networks: [ data, inside ]
+    depends_on: [ rabbitmq, postfix ]
+  postfix:
+    image: boky/postfix:latest
+    container_name: l6-postfix
+    environment:
+      ALLOWED_SENDER_DOMAINS: bank.test
+      RELAYHOST: "[mx.partner.test]:25"
+      POSTFIX_myhostname: mail.bank.test
+      POSTFIX_smtpd_tls_cert_file: /certs/lab-chain.crt
+      POSTFIX_smtpd_tls_key_file: /certs/lab.key
+      POSTFIX_smtpd_tls_security_level: may
+      # The lab's DNS has no MX record for partner.test, so the unknown-domain check would refuse every message.
+      POSTFIX_smtpd_recipient_restrictions: "reject_non_fqdn_recipient, check_sender_access lmdb:/etc/postfix/allowed_senders, reject"
+    volumes: [ *certs ]
+    networks:
+      inside: { aliases: [ mail.inside.bank.test ] }
+      wan: {}
+  # ---------- data ----------
+  postgres:
+    image: postgres:18
+    container_name: l6-postgres
+    entrypoint: [ "/conf/primary.sh" ]
+    environment: { POSTGRES_PASSWORD: lab6-pg-admin-pass }
+    volumes:
+      - *certs
+      - ./conf/postgres:/conf:ro
+      - ./conf/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./conf/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    networks:
+      data: { aliases: [ db.data.bank.test ] }
+      wan: { aliases: [ db.wan.bank.test ] }
+  valkey:
+    image: valkey/valkey:8
+    container_name: l6-valkey
+    command: [ "valkey-server", "--port", "0", "--tls-port", "6380", "--tls-cert-file", "/certs/lab-chain.crt", "--tls-key-file", "/certs/lab.key",
+               "--tls-ca-cert-file", "/certs/ca.crt", "--tls-auth-clients", "no", "--save", "", "--appendonly", "no" ]
+    volumes: [ *certs ]
+    networks: { data: { aliases: [ valkey.data.bank.test ] } }
+  kafka:
+    image: apache/kafka:4.1.0
+    container_name: l6-kafka
+    command: [ "sh", "-c", "/opt/kafka/bin/kafka-storage.sh format -t MkU3OEVBNTcwNTJENDM2Qk -c /conf/server.properties --ignore-formatted && exec /opt/kafka/bin/kafka-server-start.sh /conf/server.properties" ]
+    volumes: [ *certs, "./conf/kafka:/conf:ro" ]
+    networks: { data: { aliases: [ kafka.data.bank.test ] } }
+  rabbitmq:
+    image: rabbitmq:4
+    container_name: l6-rabbitmq
+    hostname: rabbit
+    volumes: [ *certs, "./conf/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro" ]
+    networks: { data: { aliases: [ rabbit.data.bank.test ] } }
+  fraud:
+    image: python:3.13-slim
+    container_name: l6-fraud
+    command: [ "python", "-u", "/app/fraud.py" ]
+    environment: { PYTHONPATH: /py, KAFKA: "kafka.data.bank.test:9093", VALKEY_HOST: valkey.data.bank.test }
+    volumes: [ *certs, "./apps/fraud:/app:ro", "./build/py-fraud:/py:ro" ]
+    networks: [ data ]
+    depends_on: [ kafka, valkey ]
+  reporting:
+    image: mcr.microsoft.com/dotnet/runtime:10.0
+    container_name: l6-reporting
+    command: [ "sleep", "infinity" ]
+    environment:
+      PG_CS: "Host=db.data.bank.test;Database=bank;Username=bank;Password=lab6-bank-db-pass;SSL Mode=VerifyFull;Root Certificate=/certs/ca.crt"
+      SFTP_HOST: core.wan.bank.test
+      SFTP_PASS: lab6-sftp-pass
+    volumes: [ *certs, "./build/reporting-src/out:/app:ro" ]
+    networks: [ data, wan ]
+  # ---------- back office / wan ----------
+  pg-dr:
+    image: postgres:18
+    container_name: l6-pg-dr
+    entrypoint: [ "/conf/replica.sh" ]
+    environment: { PGDATA: /var/lib/postgresql/18/docker }
+    volumes: [ *certs, "./conf/postgres:/conf:ro", "./conf/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro" ]
+    networks: { wan: { aliases: [ dr.wan.bank.test ] } }
+    depends_on: [ postgres ]
+  partner-mx:
+    image: python:3.13-slim
+    container_name: l6-partner-mx
+    command: [ "python", "-u", "/app/mx.py" ]
+    environment: { PYTHONPATH: /py }
+    volumes: [ *certs, "./apps/partner-mx:/app:ro", "./build/py-mx:/py:ro" ]
+    networks: { wan: { aliases: [ mx.partner.test ] } }
+  core-sftp:
+    image: linuxserver/openssh-server:latest
+    container_name: l6-core-sftp
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      USER_NAME: bank
+      USER_PASSWORD: lab6-sftp-pass
+      PASSWORD_ACCESS: "true"
+      PUBLIC_KEY_FILE: /keys/admin_ed25519.pub
+    volumes: [ "./conf/ssh/admin_ed25519.pub:/keys/admin_ed25519.pub:ro" ]
+    networks: { wan: { aliases: [ core.wan.bank.test ] } }
+  admin-laptop:
+    image: linuxserver/openssh-server:latest
+    container_name: l6-admin-laptop
+    entrypoint: [ "sleep", "infinity" ]
+    volumes: [ "./conf/ssh:/keys:ro" ]
+    networks: [ wan ]
+  gw-hq:
+    image: strongx509/strongswan:latest
+    container_name: l6-gw-hq
+    cap_add: [ NET_ADMIN ]
+    command: [ "sh", "-c", "/usr/libexec/ipsec/charon > /var/log/charon.log 2>&1 & sleep 3; swanctl --load-all; sleep infinity" ]
+    volumes: [ "./out/current/swanctl-hq.conf:/etc/swanctl/swanctl.conf:ro" ]
+    networks: { wan: { aliases: [ gw-hq.wan.bank.test ] } }
+  gw-branch:
+    image: strongx509/strongswan:latest
+    container_name: l6-gw-branch
+    cap_add: [ NET_ADMIN ]
+    command: [ "sh", "-c", "/usr/libexec/ipsec/charon > /var/log/charon.log 2>&1 & sleep 3; swanctl --load-all; sleep infinity" ]
+    volumes: [ "./out/current/swanctl-branch.conf:/etc/swanctl/swanctl.conf:ro" ]
+    networks: { wan: { aliases: [ gw-branch.wan.bank.test ] } }
+  wg-hq:
+    image: linuxserver/wireguard:latest
+    container_name: l6-wg-hq
+    entrypoint: [ "sh", "-c", "/conf/setup.sh hq; sleep infinity" ]
+    cap_add: [ NET_ADMIN ]
+    devices: [ "/dev/net/tun:/dev/net/tun" ]
+    volumes: [ "./conf/wireguard:/conf:ro", "./build/wireguard:/usr/local/bin/wireguard-go:ro", "wgshared:/shared" ]
+    networks: { wan: { aliases: [ wg-hq.wan.bank.test ] } }
+  wg-laptop:
+    image: linuxserver/wireguard:latest
+    container_name: l6-wg-laptop
+    entrypoint: [ "sh", "-c", "sleep 5; /conf/setup.sh laptop; sleep infinity" ]
+    cap_add: [ NET_ADMIN ]
+    devices: [ "/dev/net/tun:/dev/net/tun" ]
+    volumes: [ "./conf/wireguard:/conf:ro", "./build/wireguard:/usr/local/bin/wireguard-go:ro", "wgshared:/shared" ]
+    networks: [ wan ]
+    depends_on: [ wg-hq ]

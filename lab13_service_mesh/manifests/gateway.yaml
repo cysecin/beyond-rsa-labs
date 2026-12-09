@@ -1,0 +1,22 @@
+# Lab 13 gateway: Istio's Gateway API gateway terminating public-style TLS for shop.lab13.test,
+# then sending the request through the mesh to the sidecar server in "sc".
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: edge, namespace: gw, annotations: {networking.istio.io/service-type: NodePort}}
+spec:
+  gatewayClassName: istio
+  listeners:
+  - name: https
+    port: 443
+    protocol: HTTPS
+    hostname: shop.lab13.test
+    tls: {mode: Terminate, certificateRefs: [{name: edge-cert}]}
+    allowedRoutes: {namespaces: {from: All}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: shop, namespace: sc}
+spec:
+  parentRefs: [{name: edge, namespace: gw}]
+  hostnames: [shop.lab13.test]
+  rules: [{backendRefs: [{name: server, port: 80}]}]

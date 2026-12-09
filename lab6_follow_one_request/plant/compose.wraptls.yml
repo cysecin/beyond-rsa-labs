@@ -1,0 +1,47 @@
+# Lab 6 plant, "wrap, keep device TLS" run: the wrap run, but each device keeps its own TLS (stock settings), so the
+# post-quantum tunnel carries the devices' classical TLS inside it. Shows what wrapping gives without stripping the
+# devices' own encryption and authentication inside the sites.
+services:
+  historian:
+    command: [ "-c", "ssl_groups=X25519MLKEM768:X25519:prime256v1" ]
+  wg-plant:
+    environment: { WG_PSK: "1" }
+  wg-engineer:
+    environment: { WG_PSK: "1" }
+  plc:
+    environment: { MODBUS: tls, OPCUA: "1" }
+    networks: !override { field: { aliases: [ plc.field.plant.test ] } }
+  plc-legacy:
+    networks: !override { field: { aliases: [ plc-legacy.field.plant.test ] } }
+  rtu:
+    environment: { IEC104: tls }
+    networks: !override { field: { aliases: [ rtu.field.plant.test ] } }
+  relay:
+    environment: { MMS: tls }
+    networks: !override { field: { aliases: [ relay.field.plant.test ] } }
+  scada:
+    environment:
+      MODBUS_TARGET: "cc-gw.control.plant.test:802"
+      MODBUS: tls
+      MODBUS_LEGACY_TARGET: "cc-gw.control.plant.test:503"
+      IEC104_TARGET: "cc-gw.control.plant.test:19998"
+      IEC104: tls
+      MMS_TARGET: "cc-gw.control.plant.test:3782"
+      MMS: tls
+      OPCUA_URL: "opc.tcp://cc-gw.control.plant.test:4840/plant/"
+  cc-gw:          # control-room end of the tunnel (HAProxy 3.2, OpenSSL 3.5.9)
+    image: haproxy:3.2
+    container_name: ot-cc-gw
+    depends_on: [ site-gw ]
+    volumes: [ "./certs:/certs:ro", "./conf/haproxy/cc-gw-tls.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" ]
+    networks:
+      control: { aliases: [ cc-gw.control.plant.test ] }
+      wan: { aliases: [ cc-gw.wan.plant.test ] }
+  site-gw:        # field-site end of the tunnel
+    image: haproxy:3.2
+    container_name: ot-site-gw
+    depends_on: [ plc, plc-legacy, rtu, relay ]
+    volumes: [ "./certs:/certs:ro", "./conf/haproxy/site-gw-tls.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" ]
+    networks:
+      field: { aliases: [ site-gw.field.plant.test ] }
+      wan: { aliases: [ site-gw.wan.plant.test ] }

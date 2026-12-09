@@ -1,0 +1,2 @@
+# Allow list written on raw TCP (the older style, by port): block a ClientHello record that does not name the approved site.
+block tcp any any -> any 443 (msg:"Lab7 allow list (raw): ClientHello without allowed.lab.test"; flow:to_server,established; content:"|16 03|", depth 2; content:"|01|", offset 5, depth 1; content:!"allowed.lab.test", nocase; sid:1012; rev:1;)

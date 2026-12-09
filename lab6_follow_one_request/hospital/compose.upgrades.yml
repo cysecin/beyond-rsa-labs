@@ -1,0 +1,11 @@
+# Lab 6 hospital, upgrades run (on top of the settings run): the same Java applications on JDK 25.
+services:
+  keycloak:       # Keycloak 26.8.2 rebuilt on JDK 25 (the bank path's ../build/upgrades/Dockerfile.keycloak); the official
+                  # image's KC_RUN_IN_CONTAINER makes dev mode listen on every address, not only localhost
+    image: "lab6/keycloak-jdk25:latest"
+    environment: { KC_RUN_IN_CONTAINER: "true" }
+  hapi: { image: "lab6/hapi-jdk25:1" }               # build/Dockerfile.hapi-jdk25
+  mirth: { image: "lab6/mirth-jdk25:1" }             # build/Dockerfile.mirth-jdk25
+  sql:            # the same SQL Server 2025 build (CU11) on Microsoft's RHEL 10 image: RHEL 10.2, OpenSSL 3.5.8, whose
+                  # DEFAULT crypto policy puts X25519MLKEM768 first (the Ubuntu 24.04 image has OpenSSL 3.0.13)
+    image: mcr.microsoft.com/mssql/rhel/server:2025-CU11-rhel-10

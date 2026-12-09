@@ -1,0 +1,22 @@
+{
+  "Name": "PACS (Lab 6 hospital)",
+  "DicomAet": "PACS",
+  "DicomPort": 4242,
+  "DicomCheckCalledAet": false,
+  "DicomAlwaysAllowStore": true,
+  "DicomTlsEnabled": true,
+  "DicomTlsCertificate": "/certs/hospital.crt",
+  "DicomTlsPrivateKey": "/certs/hospital.key",
+  "DicomTlsTrustedCertificates": "/certs/ca.crt",
+  "DicomTlsRemoteCertificateRequired": false,
+  "DicomModalities": {
+    "telerad": { "AET": "TELERAD", "Host": "telerad.wan.hospital.test", "Port": 4242, "UseDicomTls": true }
+  },
+  "HttpPort": 8042,
+  "SslEnabled": true,
+  "SslCertificate": "/certs/hospital.pem",
+  "RemoteAccessAllowed": true,
+  "AuthenticationEnabled": false,
+  "LuaScripts": ["/etc/orthanc-lua/forward.lua"],
+  "DicomWeb": { "Enable": true, "Root": "/dicom-web/" }
+}

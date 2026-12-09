@@ -1,0 +1,6 @@
+# Lab 6 hospital, upgrades run: Mirth Connect 4.5.2 (unchanged) on JDK 25 instead of the image's JDK 17.
+FROM nextgenhealthcare/connect:4.5.2
+USER root
+RUN rm -rf /opt/java/openjdk
+COPY --from=eclipse-temurin:25-jre /opt/java/openjdk /opt/java/openjdk
+USER mirth

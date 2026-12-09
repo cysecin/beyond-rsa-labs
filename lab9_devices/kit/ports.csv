@@ -1,0 +1,29 @@
+port,device,app,how,server
+9441,Mac,Safari,open -a,pq-first
+9442,Mac,Chrome,open -a,pq-first
+9443,Mac,Firefox,open -a,pq-first
+9444,Mac,Brave,open -a,pq-first
+9445,Mac,curl (macOS),command line,pq-first
+9446,Mac,nscurl (URLSession),command line,pq-first
+9447,Mac,Python 3 (Homebrew),command line,pq-first
+9448,Mac,Node.js 22,command line,pq-first
+9449,Mac,Java 11,command line,pq-first
+9450,Mac,openssl (Homebrew),command line,pq-first
+9451,Mac,openssl (macOS LibreSSL),command line,pq-first
+9452,Mac,Python 3 (macOS),command line,pq-first
+9455,Mac,curl (macOS),command line,pq-only
+9456,Mac,Java 11,command line,pq-only
+9457,Mac,Safari,open -a,pq-only
+9458,Mac,nscurl (URLSession),command line,pq-only
+9461,iPhone,Safari,iPhone Mirroring,pq-first
+9462,iPhone,Chrome,iPhone Mirroring,pq-first
+9463,iPhone,Firefox,iPhone Mirroring,pq-first
+9464,iPhone,other browser,iPhone Mirroring,pq-first
+9465,iPhone,Shortcuts (URLSession),iPhone Mirroring,pq-first
+9466,iPhone,in-app browser,iPhone Mirroring,pq-first
+9467,iPhone,Safari,iPhone Mirroring,pq-only
+9471,Pixel,Chrome,opened on the phone,pq-first
+9472,Pixel,Firefox,opened on the phone,pq-first
+9473,Pixel,other browser or app,opened on the phone,pq-first
+9474,Pixel,Chrome,opened on the phone,pq-only
+9479,Mac,self test (curl),run.sh status,pq-first

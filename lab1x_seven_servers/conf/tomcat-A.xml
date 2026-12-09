@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tomcat. Run A: no maxHttpRequestHeaderSize, so the default applies. Run B: 65536. TLS: certificate only (JSSE). -->
+<Server port="-1" shutdown="SHUTDOWN">
+  <Service name="Catalina">
+    <Connector port="8080" protocol="HTTP/1.1"/>
+    <Connector port="8443" protocol="HTTP/1.1" SSLEnabled="true">
+      <SSLHostConfig>
+        <Certificate certificateFile="/lab/work/srv.crt" certificateKeyFile="/lab/work/srv.key" type="EC"/>
+      </SSLHostConfig>
+    </Connector>
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps" unpackWARs="false" autoDeploy="false"/>
+    </Engine>
+  </Service>
+</Server>

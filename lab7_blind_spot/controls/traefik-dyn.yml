@@ -1,0 +1,22 @@
+# Lab 7: Traefik TCP routers on HostSNI with TLS passthrough, as documented. Entry point "allow" (8441): only
+# allowed.lab.test is routed. Entry point "block" (8442): blocked.lab.test goes to a closed port, the rest to the site.
+tcp:
+  routers:
+    allow-ok:
+      entryPoints: [allow]
+      rule: "HostSNI(`allowed.lab.test`)"
+      service: up
+      tls: {passthrough: true}
+    block-bad:
+      entryPoints: [block]
+      rule: "HostSNI(`blocked.lab.test`)"
+      service: deny
+      tls: {passthrough: true}
+    block-rest:
+      entryPoints: [block]
+      rule: "HostSNI(`*`)"
+      service: up
+      tls: {passthrough: true}
+  services:
+    up: {loadBalancer: {servers: [{address: "172.29.27.10:443"}]}}
+    deny: {loadBalancer: {servers: [{address: "127.0.0.1:9"}]}}

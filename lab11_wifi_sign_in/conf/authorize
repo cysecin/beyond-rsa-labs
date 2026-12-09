@@ -1,0 +1,2 @@
+# Lab 11: one test user for PEAP (MSCHAPv2 inside) and TTLS (PAP inside). Throwaway test password.
+alice	Cleartext-Password := "Lab11-test-pass"

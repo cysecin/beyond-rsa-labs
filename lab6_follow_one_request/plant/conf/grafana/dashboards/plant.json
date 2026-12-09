@@ -1,0 +1,13 @@
+{
+  "uid": "plant", "title": "Plant", "schemaVersion": 39, "time": { "from": "now-15m", "to": "now" }, "refresh": "",
+  "panels": [
+    { "id": 1, "type": "timeseries", "title": "Pump station flow (l/s)", "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "historian" },
+      "targets": [ { "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT time AS \"time\", value AS flow FROM readings WHERE topic = 'plant/scada/flow' AND $__timeFilter(time) ORDER BY 1" } ] },
+    { "id": 2, "type": "timeseries", "title": "Tank 1 level (m)", "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "historian" },
+      "targets": [ { "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT time AS \"time\", value AS level FROM readings WHERE topic = 'plant/tank1/level_m' AND $__timeFilter(time) ORDER BY 1" } ] }
+  ]
+}

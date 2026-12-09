@@ -1,0 +1,5 @@
+# Lab 6 plant path: the SCADA master. Same as Dockerfile, but with c104 2.2.0 as the IEC 104 client.
+# The RTU (server side) stays on 2.2.1.
+FROM lab6/plant-py:1
+COPY wheels-scada /wheels
+RUN pip install --no-index --find-links /wheels --force-reinstall --no-deps c104==2.2.0 && rm -rf /wheels

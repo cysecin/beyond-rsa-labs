@@ -1,0 +1,23 @@
+# Lab 13, run D: COMPLIANCE_POLICY=pqc everywhere, plus meshConfig.tlsDefaults.ecdhCurves listing the hybrid and X25519,
+# to see whether the gateway can still take classical clients while the mesh stays post-quantum only.
+# (IPv6 off only because this lab's kernel has no IPv6; it does not touch TLS.)
+apiVersion: install.istio.io/v1alpha1
+kind: IstioOperator
+spec:
+  profile: ambient
+  hub: docker.io/istio
+  tag: 1.32.1
+  meshConfig:
+    tlsDefaults:
+      ecdhCurves: [X25519MLKEM768, X25519]
+  values:
+    cni:
+      ambient:
+        ipv6: false
+    pilot:
+      env:
+        COMPLIANCE_POLICY: "pqc"
+    ztunnel:
+      env:
+        IPV6_ENABLED: "false"
+        COMPLIANCE_POLICY: "pqc"

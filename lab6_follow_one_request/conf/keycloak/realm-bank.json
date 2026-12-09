@@ -1,0 +1,13 @@
+{
+  "realm": "bank", "enabled": true, "sslRequired": "external",
+  "clients": [{
+    "clientId": "web", "enabled": true, "publicClient": false, "secret": "lab6-web-client-secret",
+    "protocol": "openid-connect", "standardFlowEnabled": true, "directAccessGrantsEnabled": false,
+    "redirectUris": ["https://www.bank.test/callback"], "webOrigins": ["https://www.bank.test"]
+  }],
+  "users": [{
+    "username": "alice", "enabled": true, "email": "alice@bank.test", "emailVerified": true,
+    "firstName": "Alice", "lastName": "Test",
+    "credentials": [{ "type": "password", "value": "Lab6-alice-pass", "temporary": false }]
+  }]
+}

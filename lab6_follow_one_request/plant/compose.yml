@@ -1,0 +1,181 @@
+# Lab 6, plant (OT) path: a small water and power utility built from open-source software, one Docker network per
+# segment (field sites, control room, operations, WAN). Stock run = this file: TLS turned on wherever the product
+# offers it, default cryptographic settings. The settings and wrap runs add an override file (see run.sh).
+name: plant
+x-certs: &certs ./certs:/certs:ro
+networks:
+  field:   { driver_opts: { com.docker.network.bridge.name: otfield }, ipam: { config: [ { subnet: 172.31.11.0/24 } ] } }
+  control: { driver_opts: { com.docker.network.bridge.name: otctrl },  ipam: { config: [ { subnet: 172.31.12.0/24 } ] } }
+  ops:     { driver_opts: { com.docker.network.bridge.name: otops },   ipam: { config: [ { subnet: 172.31.13.0/24 } ] } }
+  wan:     { driver_opts: { com.docker.network.bridge.name: otwan },   ipam: { config: [ { subnet: 172.31.14.0/24 } ] } }
+volumes:
+  wgshared: {}
+services:
+  # ---------- field sites (pump station, substation), reached over the WAN ----------
+  plc:            # pump-station PLC: Modbus/TCP Security (802) and an OPC UA server (4840)
+    image: lab6/plant-py:1
+    container_name: ot-plc
+    command: [ "python", "-u", "/apps/plc.py" ]
+    environment: { MODBUS: tls, OPCUA: "1" }
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks:
+      field: { aliases: [ plc.field.plant.test ] }
+      wan: { aliases: [ plc.wan.plant.test ] }
+  plc-legacy:     # an older PLC that only speaks plain Modbus/TCP (502), as most installed PLCs do
+    image: lab6/plant-py:1
+    container_name: ot-plc-legacy
+    command: [ "python", "-u", "/apps/plc.py" ]
+    environment: { MODBUS: plain, OPCUA: "0" }
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks:
+      field: { aliases: [ plc-legacy.field.plant.test ] }
+      wan: { aliases: [ plc-legacy.wan.plant.test ] }
+  rtu:            # substation RTU: IEC 60870-5-104 over TLS (19998), c104 2.2.1 / lib60870 / Mbed TLS
+    image: lab6/plant-py:1
+    container_name: ot-rtu
+    command: [ "python", "-u", "/apps/rtu.py" ]
+    environment: { IEC104: tls }
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks:
+      field: { aliases: [ rtu.field.plant.test ] }
+      wan: { aliases: [ rtu.wan.plant.test ] }
+  relay:          # protection relay: IEC 61850 MMS over TLS (3782), libiec61850 1.6.1 / Mbed TLS 3.6.0
+    image: lab6/plant-py:1
+    container_name: ot-relay
+    command: [ "python", "-u", "/apps/relay.py" ]
+    environment: { MMS: tls }
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks:
+      field: { aliases: [ relay.field.plant.test ] }
+      wan: { aliases: [ relay.wan.plant.test ] }
+  sensor:         # IIoT tank-level sensor with its own cellular link: MQTT over TLS to the control room
+    image: lab6/plant-py:1
+    container_name: ot-sensor
+    command: [ "sleep", "infinity" ]
+    environment: { BROKER: "broker.wan.plant.test:8883" }
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks: [ wan ]
+  # ---------- control room ----------
+  scada:          # SCADA master (c104 2.2.0 as the IEC 104 client; see Dockerfile.scada)
+    image: lab6/plant-scada:1
+    container_name: ot-scada
+    command: [ "sleep", "infinity" ]
+    environment:
+      MODBUS_TARGET: "plc.wan.plant.test:802"
+      MODBUS: tls
+      MODBUS_LEGACY_TARGET: "plc-legacy.wan.plant.test:502"
+      IEC104_TARGET: "rtu.wan.plant.test:19998"
+      IEC104: tls
+      MMS_TARGET: "relay.wan.plant.test:3782"
+      MMS: tls
+      OPCUA_URL: "opc.tcp://plc.wan.plant.test:4840/plant/"
+      BROKER: "broker.control.plant.test:8883"
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks: [ control, wan ]
+  broker:         # Mosquitto 2.1.4 (Alpine 3.24, OpenSSL 3.5)
+    image: mirror.gcr.io/library/eclipse-mosquitto:2
+    container_name: ot-broker
+    volumes: [ *certs, "./conf/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" ]
+    networks:
+      control: { aliases: [ broker.control.plant.test ] }
+      wan: { aliases: [ broker.wan.plant.test ] }
+  nodered:        # Node-RED 5.0.10 operator screen (Node.js 24.22, OpenSSL 3.5.9)
+    image: mirror.gcr.io/nodered/node-red:latest
+    container_name: ot-nodered
+    entrypoint: [ "bash", "-c", "cp /conf/settings.js /conf/flows.json /data/ && exec ./entrypoint.sh" ]
+    volumes: [ *certs, "./conf/nodered:/conf:ro" ]
+    networks:
+      control: { aliases: [ nodered.control.plant.test ] }
+      ops: { aliases: [ nodered.ops.plant.test ] }
+  collector:      # historian collector: MQTT in, TimescaleDB out (Python, OpenSSL 3.5.9)
+    image: lab6/plant-py:1
+    container_name: ot-collector
+    command: [ "python", "-u", "/apps/collector.py" ]
+    environment: { BROKER: "broker.control.plant.test:8883", DB_HOST: historian.ops.plant.test }
+    volumes: [ *certs, "./apps:/apps:ro" ]
+    networks: [ control, ops ]
+  ews:            # engineering workstation, reached by the remote engineer over SSH (OpenSSH 10)
+    image: linuxserver/openssh-server:latest
+    container_name: ot-ews
+    environment: { PUID: "1000", PGID: "1000", USER_NAME: engineer, PUBLIC_KEY_FILE: /keys/admin_ed25519.pub }
+    volumes: [ "./conf/ssh/admin_ed25519.pub:/keys/admin_ed25519.pub:ro" ]
+    networks:
+      control: { aliases: [ ews.control.plant.test ] }
+      wan: { aliases: [ ews.wan.plant.test ] }
+  # ---------- operations ----------
+  historian:      # TimescaleDB 2.23 on PostgreSQL 18.7 (Alpine 3.24)
+    image: mirror.gcr.io/timescale/timescaledb:latest-pg18
+    container_name: ot-historian
+    entrypoint: [ "/conf/primary.sh" ]
+    environment: { POSTGRES_PASSWORD: lab6-historian-admin-pass }
+    volumes:
+      - *certs
+      - ./conf/historian:/conf:ro
+      - ./conf/historian/100_plant.sh:/docker-entrypoint-initdb.d/100_plant.sh:ro
+      - ./conf/historian/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    networks: { ops: { aliases: [ historian.ops.plant.test ] } }
+  grafana:        # Grafana 13.3.2 (Go 1.27.4) over HTTPS, reading the historian over TLS
+    image: mirror.gcr.io/grafana/grafana:latest
+    container_name: ot-grafana
+    environment:
+      GF_SERVER_PROTOCOL: https
+      GF_SERVER_CERT_FILE: /certs/plant-chain.crt
+      GF_SERVER_CERT_KEY: /certs/plant.key
+      GF_SERVER_DOMAIN: grafana.ops.plant.test
+      GF_SECURITY_ADMIN_PASSWORD: lab6-grafana-admin-pass
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - *certs
+      - ./conf/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./conf/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: { ops: { aliases: [ grafana.ops.plant.test ] } }
+  operator:       # the operator's browser (Playwright Chromium)
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    container_name: ot-operator
+    command: sleep infinity
+    working_dir: /app
+    environment: { GF_PASS: lab6-grafana-admin-pass, NODE_EXTRA_CA_CERTS: /certs/ca.crt }
+    volumes: [ "./apps/operator:/app:ro", *certs ]
+    networks: [ ops ]
+  # ---------- remote access over the WAN ----------
+  gw-plant:       # the plant's IPsec gateway (strongSwan IKEv2)
+    image: strongx509/strongswan:latest
+    container_name: ot-gw-plant
+    cap_add: [ NET_ADMIN ]
+    command: [ "sh", "-c", "/usr/libexec/ipsec/charon > /var/log/charon.log 2>&1 & sleep 3; swanctl --load-all; sleep infinity" ]
+    volumes: [ "./out/current/swanctl-plant.conf:/etc/swanctl/swanctl.conf:ro" ]
+    networks: { wan: { aliases: [ gw-plant.wan.plant.test ] } }
+  engineer-ipsec: # the remote engineer's IPsec client
+    image: strongx509/strongswan:latest
+    container_name: ot-engineer-ipsec
+    cap_add: [ NET_ADMIN ]
+    command: [ "sh", "-c", "/usr/libexec/ipsec/charon > /var/log/charon.log 2>&1 & sleep 3; swanctl --load-all; sleep infinity" ]
+    volumes: [ "./out/current/swanctl-engineer.conf:/etc/swanctl/swanctl.conf:ro" ]
+    networks: { wan: { aliases: [ engineer-ipsec.wan.plant.test ] } }
+  wg-plant:       # the plant's WireGuard endpoint (wireguard-go)
+    image: linuxserver/wireguard:latest
+    container_name: ot-wg-plant
+    entrypoint: [ "sh", "-c", "/conf/setup.sh hq; sleep infinity" ]
+    cap_add: [ NET_ADMIN ]
+    devices: [ "/dev/net/tun:/dev/net/tun" ]
+    volumes: [ "./conf/wireguard:/conf:ro", "../build/wireguard:/usr/local/bin/wireguard-go:ro", "wgshared:/shared" ]
+    networks: { wan: { aliases: [ wg-plant.wan.plant.test ] } }
+  wg-engineer:
+    image: linuxserver/wireguard:latest
+    container_name: ot-wg-engineer
+    entrypoint: [ "sh", "-c", "sleep 5; /conf/setup.sh laptop; sleep infinity" ]
+    cap_add: [ NET_ADMIN ]
+    devices: [ "/dev/net/tun:/dev/net/tun" ]
+    volumes: [ "./conf/wireguard:/conf:ro", "../build/wireguard:/usr/local/bin/wireguard-go:ro", "wgshared:/shared" ]
+    networks: [ wan ]
+    depends_on: [ wg-plant ]
+  engineer-ssh:   # the remote engineer's laptop (OpenSSH client)
+    image: linuxserver/openssh-server:latest
+    container_name: ot-engineer-ssh
+    entrypoint: [ "sleep", "infinity" ]
+    volumes: [ "./conf/ssh:/keys:ro" ]
+    networks: [ wan ]

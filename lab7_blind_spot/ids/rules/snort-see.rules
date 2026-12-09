@@ -1,0 +1,2 @@
+# Detection only: does a ClientHello rule read the site name on this connection?
+alert ssl (msg:"Lab7 site name seen"; flow:to_server,established; ssl_state:client_hello; content:".lab.test", nocase; sid:3001; rev:1;)

@@ -1,0 +1,10 @@
+network={
+	key_mgmt=WPA-EAP
+	eap=TTLS
+	identity="alice"
+	anonymous_identity="anonymous"
+	password="Lab11-test-pass"
+	phase2="auth=PAP"
+	ca_cert="/lab/certs/ALG/root.crt"
+	domain_suffix_match="radius.lab.test"
+}

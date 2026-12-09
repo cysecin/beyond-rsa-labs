@@ -1,0 +1,2 @@
+# Detection only: does the engine read a site name on this connection?
+alert tls any any -> any any (msg:"Lab7 site name seen"; flow:to_server,established; tls.sni; content:".lab.test"; nocase; sid:3001; rev:1;)

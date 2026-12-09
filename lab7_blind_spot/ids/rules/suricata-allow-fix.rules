@@ -1,0 +1,3 @@
+# Allow list with the workaround from issue 7476 (also given for the managed cloud firewall): the default deny waits for the whole ClientHello.
+pass tls any any -> any any (msg:"Lab7 allow list: allowed.lab.test"; flow:to_server,established; tls.sni; content:"allowed.lab.test"; nocase; isdataat:!1,relative; sid:1001; rev:1;)
+drop tls any any -> any any (msg:"Lab7 allow list: default deny after the ClientHello"; flow:to_server,established; ssl_state:client_hello; sid:1003; rev:1;)

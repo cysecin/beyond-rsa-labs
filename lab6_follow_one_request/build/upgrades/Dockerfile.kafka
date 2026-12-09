@@ -1,0 +1,4 @@
+# Lab 6 upgrades run: the newest Kafka release, moved onto Java 25 (25.0.5 has the hybrid TLS key exchange on by default).
+FROM apache/kafka:latest AS k
+FROM eclipse-temurin:25-jre
+COPY --from=k /opt/kafka /opt/kafka

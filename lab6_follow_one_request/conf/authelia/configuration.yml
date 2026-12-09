@@ -1,0 +1,38 @@
+# Lab 6 admin portal sign-in (Authelia). Test-only secrets.
+server:
+  address: 'tcp://:9091/'
+  tls:
+    certificate: /certs/lab-chain.crt
+    key: /certs/lab.key
+log:
+  level: info
+certificates_directory: /cacerts/
+identity_validation:
+  reset_password:
+    jwt_secret: 'lab6-test-only-jwt-secret-0123456789abcdef'
+authentication_backend:
+  file:
+    path: /config/users.yml
+access_control:
+  default_policy: deny
+  rules:
+  - domain: admin.bank.test
+    policy: one_factor
+session:
+  secret: 'lab6-test-only-session-secret-0123456789'
+  cookies:
+  - domain: bank.test
+    authelia_url: https://auth.bank.test
+    default_redirection_url: https://admin.bank.test
+  redis:
+    host: valkey.data.bank.test
+    port: 6380
+    tls:
+      server_name: valkey.data.bank.test
+storage:
+  encryption_key: 'lab6-test-only-storage-key-0123456789abc'
+  local:
+    path: /config/db.sqlite3
+notifier:
+  filesystem:
+    filename: /config/notification.txt

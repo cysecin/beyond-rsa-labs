@@ -1,0 +1,3 @@
+# Allow list with Suricata 8 rule hooks (Victor Julien's answer in issue 7476).
+pass tls:client_hello_done any any -> any any (msg:"Lab7 allow list (hook): allowed.lab.test"; tls.sni; content:"allowed.lab.test"; nocase; isdataat:!1,relative; sid:1004; rev:1; alert;)
+drop tls:client_hello_done any any -> any any (msg:"Lab7 allow list (hook): default deny"; sid:1005; rev:1;)

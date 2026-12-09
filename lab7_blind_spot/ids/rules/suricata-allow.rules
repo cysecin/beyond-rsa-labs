@@ -1,0 +1,3 @@
+# Allow list, as in Suricata issue 7476 and the managed cloud firewall reports: pass the approved site, drop the rest.
+pass tls any any -> any any (msg:"Lab7 allow list: allowed.lab.test"; flow:to_server,established; tls.sni; content:"allowed.lab.test"; nocase; isdataat:!1,relative; sid:1001; rev:1;)
+drop tls any any -> any any (msg:"Lab7 allow list: default deny"; flow:to_server,established; sid:1002; rev:1;)

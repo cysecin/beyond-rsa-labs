@@ -1,0 +1,17 @@
+# Lab 6 CDN edge (Apache Traffic Server). Only what differs from the image defaults.
+records:
+  http:
+    server_ports: 443:ssl
+    insert_squid_x_forwarded_for: 1
+  url_remap:
+    pristine_host_hdr: 1
+    remap_required: 1
+  ssl:
+    client:
+      verify:
+        server:
+          policy: ENFORCED
+          properties: ALL
+      CA:
+        cert:
+          filename: /certs/ca.crt

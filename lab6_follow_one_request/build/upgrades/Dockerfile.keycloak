@@ -1,0 +1,5 @@
+# Lab 6 upgrades run: the newest Keycloak release, moved onto Java 25 (25.0.5 has the hybrid TLS key exchange on by default).
+FROM keycloak/keycloak:latest AS kc
+FROM eclipse-temurin:25-jre
+COPY --from=kc /opt/keycloak /opt/keycloak
+ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]

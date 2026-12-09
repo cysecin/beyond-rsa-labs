@@ -1,0 +1,19 @@
+# kind cluster for Lab 13 (this cloud VM). Root here may not lower oom_score_adj, and pods failed with
+# "nsexec: failed to update /proc/self/oom_score_adj: Permission denied". restrict_oom_score_adj keeps each
+# container's value at or above containerd's own, so pods start. cgroupfs because the kernel runs cgroup v1.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+containerdConfigPatches:
+- |-
+  [plugins."io.containerd.grpc.v1.cri"]
+    restrict_oom_score_adj = true
+  [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]
+    SystemdCgroup = false
+kubeadmConfigPatches:
+- |
+  kind: KubeletConfiguration
+  cgroupDriver: cgroupfs
+  failCgroupV1: false
+nodes:
+- role: control-plane
+- role: worker

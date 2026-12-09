@@ -1,0 +1,2 @@
+# Allow list: block any ClientHello that does not name the approved site.
+block ssl (msg:"Lab7 allow list: ClientHello without allowed.lab.test"; flow:to_server,established; ssl_state:client_hello; content:!"allowed.lab.test", nocase; sid:1002; rev:1;)

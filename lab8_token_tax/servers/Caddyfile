@@ -1,0 +1,13 @@
+# Lab 8: Caddy with HTTP/1.1, HTTP/2 and HTTP/3 (its default), lab certificate, every path answers with a page.
+{
+  auto_https off
+  admin off
+  servers {
+    protocols h1 h2 h3
+  }
+}
+https://caddy.lab8.test:443 {
+  tls /certs/srv.crt /certs/srv.key
+  header Content-Type text/html
+  respond `<!doctype html><html><head><meta charset="utf-8"><title>lab8</title></head><body>lab8</body></html>` 200
+}

@@ -1,0 +1,16 @@
+# Caddy. Run B: max_header_size set to 64 KiB.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		max_header_size 64KiB
+	}
+}
+:8080 {
+	respond "accepted" 200
+}
+:8443 {
+	tls /lab/work/srv.crt /lab/work/srv.key
+	respond "accepted" 200
+}

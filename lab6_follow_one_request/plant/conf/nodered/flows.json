@@ -1,0 +1,11 @@
+[
+  { "id": "plant-tab", "type": "tab", "label": "Plant" },
+  { "id": "lab-tls", "type": "tls-config", "name": "Lab 6 CA", "cert": "/certs/plant-chain.crt", "key": "/certs/plant.key", "ca": "/certs/ca.crt",
+    "certname": "", "keyname": "", "caname": "", "servername": "broker.control.plant.test", "verifyservercert": true, "alpnprotocol": "" },
+  { "id": "broker", "type": "mqtt-broker", "name": "Plant broker", "broker": "broker.control.plant.test", "port": "8883", "tls": "lab-tls",
+    "clientid": "node-red-hmi", "autoConnect": true, "usetls": true, "protocolVersion": "4", "keepalive": "60", "cleansession": true },
+  { "id": "readings", "type": "mqtt in", "z": "plant-tab", "name": "All plant readings", "topic": "plant/#", "qos": "1", "datatype": "auto-detect",
+    "broker": "broker", "nl": false, "rap": true, "rh": 0, "inputs": 0, "x": 140, "y": 80, "wires": [ [ "show" ] ] },
+  { "id": "show", "type": "debug", "z": "plant-tab", "name": "Latest reading", "active": true, "tosidebar": false, "console": false,
+    "tostatus": true, "complete": "payload", "targetType": "msg", "statusVal": "payload", "statusType": "auto", "x": 380, "y": 80, "wires": [] }
+]

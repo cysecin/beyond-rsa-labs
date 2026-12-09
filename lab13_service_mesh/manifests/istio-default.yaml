@@ -1,0 +1,15 @@
+# Lab 13, run A: Istio 1.32.1 as shipped (ambient profile, so both sidecar and ambient modes are available).
+# IPV6_ENABLED=false and cni.ambient.ipv6=false only because this lab's kernel has no IPv6; it does not touch TLS.
+apiVersion: install.istio.io/v1alpha1
+kind: IstioOperator
+spec:
+  profile: ambient
+  hub: docker.io/istio
+  tag: 1.32.1
+  values:
+    cni:
+      ambient:
+        ipv6: false
+    ztunnel:
+      env:
+        IPV6_ENABLED: "false"

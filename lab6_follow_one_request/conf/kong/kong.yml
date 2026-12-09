@@ -1,0 +1,38 @@
+# Lab 6 API gateway (Kong, DB-less). Routes the site and the API to the services' Envoy sidecars over TLS.
+_format_version: "3.0"
+ca_certificates:
+- id: 6a0c3f52-6b1e-4c1f-9a51-0d3c2f7b6a01
+  cert: |
+    -----BEGIN CERTIFICATE-----
+    MIIBujCCAWCgAwIBAgITVB/8toZ2l7Txo71HH2W5Qc9lSTAKBggqhkjOPQQDAjAr
+    MSkwJwYDVQQDDCBMYWIgNiBUZXN0IENBIChDeXNlY0luIHJlc2VhcmNoKTAeFw0y
+    NjEyMDUwODUyNTVaFw0yNzEyMDUwODUyNTVaMCsxKTAnBgNVBAMMIExhYiA2IFRl
+    c3QgQ0EgKEN5c2VjSW4gcmVzZWFyY2gpMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcD
+    QgAEkTuGcmU4S0XMJGmAdd80SArQQas6gYhmgvxp7UG1xPqvODaOLC/pcMjaZCkU
+    A4zWzld6K348akBuPZis7AZ/1aNjMGEwHQYDVR0OBBYEFO8z4RfA15eQwFazTPqt
+    fclhc4SZMB8GA1UdIwQYMBaAFO8z4RfA15eQwFazTPqtfclhc4SZMA8GA1UdEwEB
+    /wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMCA0gAMEUCIE3Q2pkP
+    uC9IuSqPNOJeYRHNI5EnYs+PC7dgmojEm9KKAiEAzP33XRNyzkhjxO9QvNNyvDas
+    48/yHR3LYCkziwGnbk8=
+    -----END CERTIFICATE-----
+services:
+- name: accounts
+  url: https://accounts.inside.bank.test:8443
+  tls_verify: true
+  ca_certificates: [6a0c3f52-6b1e-4c1f-9a51-0d3c2f7b6a01]
+  routes:
+  - name: web
+    hosts: [www.bank.test, admin.bank.test]
+    paths: [/]
+    preserve_host: true
+    strip_path: false
+- name: payments
+  url: https://payments.inside.bank.test:8443
+  tls_verify: true
+  ca_certificates: [6a0c3f52-6b1e-4c1f-9a51-0d3c2f7b6a01]
+  routes:
+  - name: pay
+    hosts: [www.bank.test, api.bank.test]
+    paths: [/api/payments]
+    preserve_host: true
+    strip_path: false

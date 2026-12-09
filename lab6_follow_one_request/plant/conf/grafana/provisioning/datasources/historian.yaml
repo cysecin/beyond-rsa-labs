@@ -1,0 +1,17 @@
+apiVersion: 1
+datasources:
+  - name: Historian
+    type: grafana-postgresql-datasource
+    uid: historian
+    url: historian.ops.plant.test:5432
+    user: grafana
+    isDefault: true
+    jsonData:
+      database: plant
+      sslmode: verify-full
+      tlsConfigurationMethod: file-path
+      sslRootCertFile: /certs/ca.crt
+      postgresVersion: 1800
+      timescaledb: true
+    secureJsonData:
+      password: lab6-grafana-db-pass

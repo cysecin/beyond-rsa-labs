@@ -1,0 +1,15 @@
+# Lab 6 hospital, settings run: what an administrator can change today without new software.
+services:
+  hapi-db:        # PostgreSQL 18 offers only X25519 and P-256 by default; add the hybrid group
+    command: [ "-c", "ssl_groups=X25519MLKEM768:X25519:prime256v1" ]
+  fhir:           # TDS 8 "strict" encryption: TLS 1.3 from the first byte (TDS 7 runs TLS 1.2 inside PRELOGIN); it
+                  # checks the server certificate, so the test CA is the trust store
+    environment:
+      SqlServer__ConnectionString: "Server=tcp:sql.data.hospital.test,1433;Initial Catalog=FHIR;Persist Security Info=False;User ID=sa;Password=Lab6-hospital-sa-Pass1;MultipleActiveResultSets=False;Connection Timeout=30;Encrypt=Strict"
+      SSL_CERT_FILE: /certs/ca.crt
+  pacs:           # DICOM TLS: the only two TLS options Orthanc has (1.12.4+): leave DCMTK's BCP 195 profile for "TLS 1.2
+                  # or 1.3" with an explicit cipher list.
+    environment:
+      ORTHANC_JSON: '{"DicomTlsMinimumProtocolVersion": 4, "DicomTlsCiphersAccepted": ["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256", "TLS_AES_128_GCM_SHA256", "ECDHE-ECDSA-AES256-GCM-SHA384", "ECDHE-ECDSA-CHACHA20-POLY1305", "ECDHE-ECDSA-AES128-GCM-SHA256"]}'
+  telerad:        # the same two options (conf/orthanc/telerad-settings/orthanc.json)
+    volumes: [ "./certs:/certs:ro", "./conf/orthanc/telerad-settings:/etc/orthanc:ro" ]

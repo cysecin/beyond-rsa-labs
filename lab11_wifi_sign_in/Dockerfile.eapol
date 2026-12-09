@@ -1,0 +1,6 @@
+# eapol_test (wpa_supplicant 2.11, Ubuntu 26.04 build) on Ubuntu 26.04 with its OpenSSL 3.5.5.
+# The three .deb files were checked against Ubuntu's signed archive index (verify/); apt mirrors are blocked here.
+FROM mirror.gcr.io/library/ubuntu:26.04
+COPY debs/*.deb /tmp/debs/
+RUN dpkg -i /tmp/debs/*.deb && rm -rf /tmp/debs
+ENTRYPOINT ["eapol_test"]

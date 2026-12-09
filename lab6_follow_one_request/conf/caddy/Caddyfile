@@ -1,0 +1,66 @@
+# Lab 6 WAF tier: Caddy with Coraza and the OWASP Core Rule Set. Sends everything on to the load balancer.
+{
+	order coraza_waf first
+	auto_https off
+	admin off
+}
+(waf) {
+	tls /certs/lab-chain.crt /certs/lab.key
+	coraza_waf {
+		load_owasp_crs
+		directives `
+			Include @coraza.conf-recommended
+			Include @crs-setup.conf.example
+			Include @owasp_crs/*.conf
+			SecRuleEngine On
+		`
+	}
+}
+# Same WAF plus one narrow exclusion for the sign-in portal. CRS 4.25.0 rule 930130 ("Restricted File Access")
+# matches ".Pass" in Authelia 4.39's own script names (hooks.PasswordVisibility.*.js), which blanks the login page.
+# The exclusion removes only REQUEST_FILENAME from that one rule, only under /static/js/.
+(waf_auth) {
+	tls /certs/lab-chain.crt /certs/lab.key
+	coraza_waf {
+		load_owasp_crs
+		directives `
+			Include @coraza.conf-recommended
+			Include @crs-setup.conf.example
+			SecRule REQUEST_FILENAME "@beginsWith /static/js/" "id:1000,phase:1,pass,nolog,ctl:ruleRemoveTargetById=930130;REQUEST_FILENAME"
+			Include @owasp_crs/*.conf
+			SecRuleEngine On
+		`
+	}
+}
+(to_lb) {
+	reverse_proxy https://lb.edge.bank.test:8443 {
+		header_up Host {host}
+		transport http {
+			tls_trust_pool file /certs/ca.crt
+		}
+	}
+}
+https://www.bank.test:8443, https://login.bank.test:8443, https://api.bank.test:8443 {
+	import waf
+	import to_lb
+}
+https://admin.bank.test:8443 {
+	import waf
+	forward_auth https://authelia.edge.bank.test:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+		transport http {
+			tls_trust_pool file /certs/ca.crt
+		}
+	}
+	import to_lb
+}
+https://auth.bank.test:8443 {
+	import waf_auth
+	reverse_proxy https://authelia.edge.bank.test:9091 {
+		header_up Host {host}
+		transport http {
+			tls_trust_pool file /certs/ca.crt
+		}
+	}
+}

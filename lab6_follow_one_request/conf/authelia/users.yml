@@ -1,0 +1,7 @@
+users:
+  alice:
+    disabled: false
+    displayname: Alice Test
+    password: '$argon2id$v=19$m=65536,t=3,p=4$prspuleKc2wJV16i6GrEkA$4LdoMuXYiPWOgLikE8b/8SmXLUHk6ZJcH8+1eyfbq2M'
+    email: alice@bank.test
+    groups: [admins]

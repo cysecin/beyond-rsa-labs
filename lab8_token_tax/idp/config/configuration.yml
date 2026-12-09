@@ -1,0 +1,68 @@
+# Lab 8: Authelia 4.39 as an OpenID Connect provider that signs ID tokens and JWT access tokens with ES256 or ML-DSA-44,
+# -65 or -87, one client per algorithm. Lab only: secrets come from files (*_FILE variables), keys through the
+# template filter; none of them is published.
+server:
+  address: 'tcp://:443/'
+  tls:
+    certificate: '/certs/srv.crt'
+    key: '/certs/srv.key'
+log:
+  level: 'info'
+authentication_backend:
+  file:
+    path: '/config/users.yml'
+session:
+  cookies:
+    - domain: 'lab8.test'
+      authelia_url: 'https://auth.lab8.test'
+storage:
+  local:
+    path: '/data/db.sqlite3'
+notifier:
+  filesystem:
+    filename: '/data/notification.txt'
+access_control:
+  default_policy: 'one_factor'
+identity_providers:
+  oidc:
+    enable_jwt_access_token_stateless_introspection: false
+    jwks:
+      - key_id: 'rsa'
+        algorithm: 'RS256'
+        use: 'sig'
+        key: {{ secret "/keys/rsa.pem" | mindent 10 "|" | msquote }}
+      - key_id: 'es256'
+        algorithm: 'ES256'
+        use: 'sig'
+        key: {{ secret "/keys/es256.pem" | mindent 10 "|" | msquote }}
+      - key_id: 'mldsa44'
+        algorithm: 'ML-DSA-44'
+        use: 'sig'
+        key: {{ secret "/keys/mldsa44.pem" | mindent 10 "|" | msquote }}
+      - key_id: 'mldsa65'
+        algorithm: 'ML-DSA-65'
+        use: 'sig'
+        key: {{ secret "/keys/mldsa65.pem" | mindent 10 "|" | msquote }}
+      - key_id: 'mldsa87'
+        algorithm: 'ML-DSA-87'
+        use: 'sig'
+        key: {{ secret "/keys/mldsa87.pem" | mindent 10 "|" | msquote }}
+    clients:
+{{- range $alg := list "ES256" "ML-DSA-44" "ML-DSA-65" "ML-DSA-87" }}
+      - client_id: 'lab-{{ $alg | lower }}'
+        client_name: 'Lab 8 {{ $alg }}'
+        public: true
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        consent_mode: 'implicit'
+        audience: ['https://api.lab8.test']
+        requested_audience_mode: 'implicit'
+        authorization_policy: 'one_factor'
+        redirect_uris: ['https://app.lab8.test/cb']
+        scopes: ['openid', 'profile', 'email', 'groups', 'offline_access']
+        grant_types: ['authorization_code', 'refresh_token']
+        response_types: ['code']
+        id_token_signed_response_alg: '{{ $alg }}'
+        access_token_signed_response_alg: '{{ $alg }}'
+        userinfo_signed_response_alg: 'none'
+{{- end }}

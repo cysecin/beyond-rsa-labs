@@ -1,0 +1,3 @@
+# Allow list as written in Suricata issue 7476: pass the approved site, reset everything else (rejectboth).
+pass tls any any -> any any (msg:"Lab7 allow list: allowed.lab.test"; flow:to_server,established; tls.sni; content:"allowed.lab.test"; nocase; isdataat:!1,relative; sid:1001; rev:1;)
+rejectboth tls any any -> any any (msg:"Lab7 allow list: default reject"; flow:to_server,established; sid:1006; rev:1;)

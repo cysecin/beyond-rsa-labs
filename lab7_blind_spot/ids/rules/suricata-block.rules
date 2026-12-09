@@ -1,0 +1,2 @@
+# Block list: drop the known-bad site, let the rest through.
+drop tls any any -> any any (msg:"Lab7 block list: blocked.lab.test"; flow:to_server,established; tls.sni; content:"blocked.lab.test"; nocase; isdataat:!1,relative; sid:2001; rev:1;)

@@ -1,0 +1,61 @@
+# Lab 8 (header table raised to 65,536 bytes for HTTP/2): Envoy with HTTP/2 (TCP) and HTTP/3 (QUIC) listeners, header limits left at their defaults; every path
+# answers with a small page (direct_response).
+static_resources:
+  listeners:
+  - name: tcp443
+    address: {socket_address: {address: 0.0.0.0, port_value: 443}}
+    filter_chains:
+    - transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+          common_tls_context:
+            alpn_protocols: [h2, http/1.1]
+            tls_certificates: [{certificate_chain: {filename: /certs/srv.crt}, private_key: {filename: /certs/srv.key}}]
+      filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: tcp
+          codec_type: AUTO
+          http2_protocol_options: {hpack_table_size: 65536}
+          route_config:
+            virtual_hosts:
+            - name: all
+              domains: ["*"]
+              response_headers_to_add: [{header: {key: alt-svc, value: 'h3=":443"; ma=86400'}}]
+              routes:
+              - match: {prefix: "/"}
+                direct_response: {status: 200, body: {inline_string: '<!doctype html><html><head><meta charset="utf-8"><title>lab8</title></head><body>lab8</body></html>'}}
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config: {"@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router}
+  - name: udp443
+    address: {socket_address: {protocol: UDP, address: 0.0.0.0, port_value: 443}}
+    udp_listener_config:
+      quic_options: {}
+    filter_chains:
+    - transport_socket:
+        name: envoy.transport_sockets.quic
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.quic.v3.QuicDownstreamTransport
+          downstream_tls_context:
+            common_tls_context:
+              tls_certificates: [{certificate_chain: {filename: /certs/srv.crt}, private_key: {filename: /certs/srv.key}}]
+      filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: udp
+          codec_type: HTTP3
+          http3_protocol_options: {}
+          route_config:
+            virtual_hosts:
+            - name: all
+              domains: ["*"]
+              routes:
+              - match: {prefix: "/"}
+                direct_response: {status: 200, body: {inline_string: '<!doctype html><html><head><meta charset="utf-8"><title>lab8</title></head><body>lab8</body></html>'}}
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config: {"@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router}

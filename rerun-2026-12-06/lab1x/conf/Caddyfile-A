@@ -1,0 +1,13 @@
+# Caddy. Run A: no max_header_size, so the default applies. TLS: certificate only.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+:8080 {
+	respond "accepted" 200
+}
+:8443 {
+	tls /lab/work/srv.crt /lab/work/srv.key
+	respond "accepted" 200
+}
